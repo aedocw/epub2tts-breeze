@@ -219,7 +219,7 @@ def write_metadata(path, parts, title, author, chapter_titles):
         file.write(f"ARTIST={escape_metadata(author)}\n")
         file.write(f"ALBUM={escape_metadata(title)}\n")
         file.write(f"TITLE={escape_metadata(title)}\n")
-        file.write("DESCRIPTION=Made with https://github.com/aedocw/epub2tts-breeze\n")
+        file.write("DESCRIPTION=Made with https://git.aedo.net/doc/epub2tts-breeze\n")
         for part, chapter_title in zip(parts, chapter_titles, strict=True):
             end = start + round(sf.info(part).duration * 1000)
             file.write("[CHAPTER]\nTIMEBASE=1/1000\n")

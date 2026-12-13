@@ -18,7 +18,7 @@ Requires Linux, Python 3.11, `ffmpeg`, and an NVIDIA GPU with 12 GB of memory. T
 
 ```
 sudo apt install ffmpeg
-git clone https://github.com/aedocw/epub2tts-breeze
+git clone ssh://git@git.aedo.net:222/doc/epub2tts-breeze.git
 cd epub2tts-breeze
 git clone https://github.com/breezeblue-ai/breeze-tts vendor/breeze-tts
 git -C vendor/breeze-tts checkout a43d19e718b322e1cb3b2aa66f6d37d7945f4b21
