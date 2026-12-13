@@ -14,7 +14,7 @@ epub2tts-breeze is a free and open source python app to easily create a full-fea
 
 ## 📦 Install
 
-Requires Linux, Python 3.11, `ffmpeg`, and an NVIDIA GPU with 12 GB of memory. The first run downloads about 7 GB of model files.
+Requires Linux, Python 3.11, `ffmpeg`, and an NVIDIA GPU with 12 GB of memory. The first run downloads about 7 GB of model files, plus 1.5 GB for Whisper if it transcribes a sample.
 
 ```
 sudo apt install ffmpeg
@@ -37,13 +37,13 @@ Use `pip install -e .`, not `pip install .`, so the app can find `vendor/breeze-
 
 ### Voice sample
 
-Use 10 to 15 seconds of clean speech, with no music or background noise. Put the exact words of the sample in a text file with the same name, such as `voice.txt` for `voice.wav`, or use `--transcript`.
+Use 10 to 15 seconds of clean speech, with no music or background noise. The app also needs the exact words of the sample. It looks for a text file with the same name, such as `voice.txt` for `voice.wav`. If there isn't one, Whisper writes it for you. Check that file, since mistakes in it can hurt the voice. Use `--transcript` to choose a different file.
 
 ### All options
 
 * `-h, --help` - show this help message and exit
 * `--sample voice.wav` - Voice sample to clone
-* `--transcript voice.txt` - Exact words of the sample (default: sample name with .txt)
+* `--transcript voice.txt` - Exact words of the sample (default: sample name with .txt, or Whisper)
 * `--cover image.[jpg|png]` - Image to use for cover
 * `--notitles` - Do not read chapter titles
 * `--batch-size N` - Passages to read at once (default: 16). 32 is faster but nearly fills a 12 GB GPU

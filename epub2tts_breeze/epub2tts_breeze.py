@@ -1,4 +1,5 @@
 import argparse
+import gc
 import hashlib
 import os
 import re
@@ -24,6 +25,7 @@ warnings.filterwarnings("ignore")
 MAX_CHUNK_CHARS = 250
 MIN_CHUNK_CHARS = 40
 MAX_ATTEMPTS = 3
+WHISPER_MODEL = "medium.en"
 # Pauses in seconds
 CHUNK_PAUSE = 0.25
 PARAGRAPH_PAUSE = 0.6
@@ -258,10 +260,29 @@ def check_overwrite(outputfile):
             sys.exit("Stopped. Nothing was changed.")
 
 
+def transcribe_sample(sample, path):
+    import torch
+    import whisper
+
+    print("Transcribing the sample with Whisper.")
+    result = whisper.load_model(WHISPER_MODEL).transcribe(
+        str(sample), language="en", beam_size=5, fp16=torch.cuda.is_available()
+    )
+    text = result["text"].strip()
+    if not text:
+        sys.exit("Whisper found no speech in the sample.")
+    path.write_text(f"{text}\n", encoding="utf-8")
+    print(f"Saved transcript to {path}:\n{text}")
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
 def read_transcript(sample, transcript):
-    path = Path(transcript) if transcript else sample.with_suffix(".txt")
+    path = transcript or sample.with_suffix(".txt")
     if not path.is_file():
-        sys.exit(f"Transcript not found: {path}")
+        if transcript:
+            sys.exit(f"Transcript not found: {path}")
+        transcribe_sample(sample, path)
     return " ".join(path.read_text(encoding="utf-8").split())
 
 
@@ -275,7 +296,7 @@ def parse_args():
     parser.add_argument(
         "--transcript",
         type=Path,
-        help="Exact words of the sample (default: sample name with .txt)",
+        help="Exact words of the sample (default: sample name with .txt, or Whisper)",
     )
     parser.add_argument("--cover", type=Path, help="Image to use for cover")
     parser.add_argument(
@@ -317,11 +338,11 @@ def main():
 
     chapters, title, author = get_book(args.sourcefile)
     validate_book(chapters, title, author)
-    transcript = read_transcript(args.sample, args.transcript)
     outputfile = args.sourcefile.with_name(
         f"{args.sourcefile.stem} ({args.sample.stem}).m4b"
     )
     check_overwrite(outputfile)
+    transcript = read_transcript(args.sample, args.transcript)
 
     workdir = args.sourcefile.with_name(f"{args.sourcefile.stem}-work")
     workdir.mkdir(exist_ok=True)
