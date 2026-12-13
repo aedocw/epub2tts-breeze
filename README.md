@@ -56,3 +56,7 @@ Finished passages are saved in `mybook-work`. Run the same command again to resu
 ## 📞 Call processing
 
 The GPU is shared with `check_missing_calls.py`. If that script runs for more than 10 seconds, the app drops its current batch, frees the GPU, waits for the script to finish, then reads the batch again.
+
+## 🧠 System memory
+
+The app waits for 8 GB of free system memory before it loads the model.

@@ -33,6 +33,10 @@ CALL_SCRIPT = r"^([^ ]*/)?python3? ([^ ]*/)?check_missing_calls\.py"
 CALL_GRACE_SECONDS = 10
 CALL_POLL_SECONDS = 2
 
+# Loading peaks near 6 GB
+MIN_FREE_MEMORY_GB = 8
+MEMORY_POLL_SECONDS = 30
+
 
 class CallStarted(Exception):
     """Call processing needs the GPU."""
@@ -72,6 +76,7 @@ class BreezeVoice:
     def load(self):
         path = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))
         wait_for_calls()
+        wait_for_memory()
         tokenizer, model, codec = load_runtime(
             path, device="cpu", attn_implementation="eager"
         )
@@ -146,3 +151,18 @@ def wait_for_calls():
         tqdm.write("Waiting for call processing to finish.")
     while calls_running():
         time.sleep(CALL_POLL_SECONDS)
+
+
+def free_memory_gb():
+    with open("/proc/meminfo") as file:
+        for line in file:
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 2**20
+    raise RuntimeError("MemAvailable missing from /proc/meminfo")
+
+
+def wait_for_memory():
+    if free_memory_gb() < MIN_FREE_MEMORY_GB:
+        tqdm.write(f"Waiting for {MIN_FREE_MEMORY_GB} GB of free system memory.")
+    while free_memory_gb() < MIN_FREE_MEMORY_GB:
+        time.sleep(MEMORY_POLL_SECONDS)
