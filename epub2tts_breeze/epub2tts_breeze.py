@@ -26,6 +26,8 @@ MAX_CHUNK_CHARS = 250
 MIN_CHUNK_CHARS = 40
 MAX_ATTEMPTS = 3
 WHISPER_MODEL = "medium.en"
+# Holds this machine's --yield-to default
+YIELD_FILE = Path(__file__).resolve().parent.parent / ".yield-to"
 # Pauses in seconds
 CHUNK_PAUSE = 0.25
 PARAGRAPH_PAUSE = 0.6
@@ -156,7 +158,7 @@ def is_plausible(text, seconds):
     return len(text) / 40 < seconds < max_seconds(text) - 0.1
 
 
-def read_chunks(pending, sample, transcript, batch_size):
+def read_chunks(pending, sample, transcript, batch_size, yield_to):
     """Speak each pending text to its path."""
     import torch
     from epub2tts_breeze.breeze import SAMPLE_RATE, BreezeVoice, free_gpu
@@ -164,7 +166,9 @@ def read_chunks(pending, sample, transcript, batch_size):
     if not torch.cuda.is_available():
         sys.exit("A CUDA GPU is required.")
 
-    voice = BreezeVoice(sample, transcript)
+    if yield_to:
+        print(f"Yielding the GPU to {yield_to}.")
+    voice = BreezeVoice(sample, transcript, yield_to)
     # Similar lengths batch best
     queue = sorted(pending.items(), key=lambda item: len(item[1]), reverse=True)
     attempts = {}
@@ -286,6 +290,10 @@ def read_transcript(sample, transcript):
     return " ".join(path.read_text(encoding="utf-8").split())
 
 
+def default_yield():
+    return YIELD_FILE.read_text().strip() if YIELD_FILE.is_file() else ""
+
+
 def parse_args():
     parser = argparse.ArgumentParser(
         prog="epub2tts-breeze",
@@ -309,11 +317,18 @@ def parse_args():
         help="Passages to read at once (default: %(default)s)",
     )
     parser.add_argument(
+        "--yield-to",
+        metavar="SCRIPT",
+        default=default_yield(),
+        help="Free the GPU while this Python script runs (default: off)",
+    )
+    parser.add_argument(
         "--naming",
         choices=["auto", "toc", "heading", "class", "fallback"],
         help="Chapter naming method (default: auto, with preview)",
     )
     args = parser.parse_args()
+    args.yield_to = Path(args.yield_to).name
     if not args.sourcefile.is_file():
         parser.error(f"file not found: {args.sourcefile}")
     if args.batch_size < 1:
@@ -355,7 +370,9 @@ def main():
     pending = {path: text for text, path in paths.items() if not path.exists()}
     print(f"{len(paths)} passages, {len(pending)} left to read.")
     if pending:
-        read_chunks(pending, str(args.sample), transcript, args.batch_size)
+        read_chunks(
+            pending, str(args.sample), transcript, args.batch_size, args.yield_to
+        )
 
     parts = [workdir / f"part{i}.flac" for i in range(1, len(book) + 1)]
     for paragraphs, part in zip(book, parts):

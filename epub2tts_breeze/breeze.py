@@ -1,4 +1,5 @@
 import gc
+import re
 import subprocess
 import sys
 import time
@@ -27,62 +28,66 @@ MODEL_REVISION = "3e28c5151381a722f1d8661b4118c298caa77aa4"
 SAMPLE_RATE = 24000
 FRAMES_PER_SECOND = 12.5
 
-# Match the Python process only
-CALL_SCRIPT = r"^([^ ]*/)?python3? ([^ ]*/)?check_missing_calls\.py"
-# Routine runs finish before this
-CALL_GRACE_SECONDS = 10
-CALL_POLL_SECONDS = 2
+# Ignore scripts that finish quickly
+YIELD_GRACE_SECONDS = 10
+YIELD_POLL_SECONDS = 2
 
 # Loading peaks near 6 GB
 MIN_FREE_MEMORY_GB = 8
 MEMORY_POLL_SECONDS = 30
 
 
-class CallStarted(Exception):
-    """Call processing needs the GPU."""
+class ScriptStarted(Exception):
+    """Another script needs the GPU."""
 
 
-def calls_running(min_age=0):
+def script_running(script, min_age=0):
+    if not script:
+        return False
+    # Match the Python process only
+    pattern = rf"^([^ ]*/)?python[0-9.]* ([^ ]*/)?{re.escape(script)}( |$)"
     command = ["pgrep", "-f"]
     if min_age:
         command += ["--older", str(min_age)]
-    result = subprocess.run(command + [CALL_SCRIPT], capture_output=True)
+    result = subprocess.run(command + [pattern], capture_output=True)
     if result.returncode > 1:
         raise RuntimeError(f"pgrep failed: {result.stderr.decode().strip()}")
     return result.returncode == 0
 
 
-class CallGuard(LogitsProcessor):
-    """Stop a batch when calls need processing."""
+class ScriptGuard(LogitsProcessor):
+    """Stop a batch when the script runs."""
 
-    def __init__(self):
+    def __init__(self, script):
+        self.script = script
         self.last_check = 0
 
     def __call__(self, input_ids, scores):
         now = time.monotonic()
-        if now - self.last_check >= CALL_POLL_SECONDS:
+        if now - self.last_check >= YIELD_POLL_SECONDS:
             self.last_check = now
-            if calls_running(CALL_GRACE_SECONDS):
-                raise CallStarted
+            if script_running(self.script, YIELD_GRACE_SECONDS):
+                raise ScriptStarted
         return scores
 
 
 class BreezeVoice:
-    def __init__(self, sample, transcript):
+    def __init__(self, sample, transcript, yield_to=None):
         self.sample = sample
         self.transcript = transcript
+        self.yield_to = yield_to
         self.model = None
 
     def load(self):
         path = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))
-        wait_for_calls()
+        wait_for_script(self.yield_to)
         wait_for_memory()
         tokenizer, model, codec = load_runtime(
             path, device="cpu", attn_implementation="eager"
         )
         update_generation_config_for_breeze(model)
-        # Calls may have started during load
-        wait_for_calls()
+        # Script may have started during load
+        wait_for_script(self.yield_to)
         model.to("cuda")
         codec.model.to("cuda")
         codec.device = codec.model.device
@@ -99,12 +104,12 @@ class BreezeVoice:
                 self.load()
             try:
                 return self.generate(texts, seed, max_seconds)
-            except CallStarted:
+            except ScriptStarted:
                 pass
-            tqdm.write("Call processing started. Freeing the GPU.")
+            tqdm.write(f"{self.yield_to} started. Freeing the GPU.")
             self.unload()
-            wait_for_calls()
-            tqdm.write("Call processing finished. Resuming.")
+            wait_for_script(self.yield_to)
+            tqdm.write(f"{self.yield_to} finished. Resuming.")
 
     def generate(self, texts, seed, max_seconds):
         requests = [
@@ -134,7 +139,10 @@ class BreezeVoice:
                 output_audio=True,
                 audio_tokenizer=self.codec,
                 logits_processor=LogitsProcessorList(
-                    [CallGuard(), GeneratedTokenRepetitionPenaltyLogitsProcessor(1.1)]
+                    [
+                        ScriptGuard(self.yield_to),
+                        GeneratedTokenRepetitionPenaltyLogitsProcessor(1.1),
+                    ]
                 ),
                 max_new_tokens=int(max_seconds * FRAMES_PER_SECOND),
             )
@@ -146,11 +154,11 @@ def free_gpu():
     torch.cuda.empty_cache()
 
 
-def wait_for_calls():
-    if calls_running():
-        tqdm.write("Waiting for call processing to finish.")
-    while calls_running():
-        time.sleep(CALL_POLL_SECONDS)
+def wait_for_script(script):
+    if script_running(script):
+        tqdm.write(f"Waiting for {script} to finish.")
+    while script_running(script):
+        time.sleep(YIELD_POLL_SECONDS)
 
 
 def free_memory_gb():

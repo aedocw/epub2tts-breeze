@@ -28,4 +28,5 @@ pip-log.txt
 .python-version
 
 vendor
+.yield-to
 *-work

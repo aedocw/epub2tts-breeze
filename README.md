@@ -9,7 +9,7 @@ epub2tts-breeze is a free and open source python app to easily create a full-fea
 - [x] Embeds cover art if specified
 - [x] Reads many passages at once for speed
 - [x] Resumes where it left off if interrupted
-- [x] Frees the GPU while call processing runs
+- [x] Can free the GPU while another script runs
 - [x] NOTE: epub file must be DRM-free
 
 ## 📦 Install
@@ -47,15 +47,18 @@ Use 10 to 15 seconds of clean speech, with no music or background noise. The app
 * `--cover image.[jpg|png]` - Image to use for cover
 * `--notitles` - Do not read chapter titles
 * `--batch-size N` - Passages to read at once (default: 16). 32 is faster but nearly fills a 12 GB GPU
+* `--yield-to SCRIPT` - Free the GPU while this Python script runs (default: off)
 * `--naming METHOD` - Chapter naming method: auto, toc, heading, class, or fallback
 
 ### Resuming
 
 Finished passages are saved in `mybook-work`. Run the same command again to resume. If you edit the text, only changed passages are read again. The folder is removed when the audiobook is done.
 
-## 📞 Call processing
+## 🤝 Sharing the GPU
 
-The GPU is shared with `check_missing_calls.py`. If that script runs for more than 10 seconds, the app drops its current batch, frees the GPU, waits for the script to finish, then reads the batch again.
+If another Python script needs the same GPU, name it with `--yield-to other_script.py`. If that script runs for more than 10 seconds, the app drops its current batch, frees the GPU, waits for the script to finish, then reads the batch again.
+
+To turn this on for every run, put the script name in a file called `.yield-to` in this folder. Use `--yield-to ""` to turn it off for one run.
 
 ## 🧠 System memory
 
