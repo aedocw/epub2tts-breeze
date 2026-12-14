@@ -8,7 +8,7 @@ setup(
     description="Tool to read an epub to audiobook using Breeze TTS",
     author="Christopher Aedo aedo.dev",
     author_email="c@aedo.dev",
-    url="https://git.aedo.net/doc/epub2tts-breeze",
+    url="https://github.com/aedocw/epub2tts-breeze",
     license="GPL 3.0",
     version="0.1.0",
     packages=["epub2tts_breeze"],
